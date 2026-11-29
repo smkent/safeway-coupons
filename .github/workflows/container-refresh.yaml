@@ -34,5 +34,11 @@ jobs:
             exit 1
           fi
           echo "::notice title=Rebuilding ${tag}::${url}"
-          gh run watch "${url##*/}" --repo "${GITHUB_REPOSITORY}" \
+          id="${url##*/}"
+          # A new run's jobs may not be available right away
+          for delay in 5 10 15 20 30 1; do
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" --silent && break
+            sleep "${delay}"
+          done
+          gh run watch "${id}" --repo "${GITHUB_REPOSITORY}" \
             --exit-status --compact --interval 30
