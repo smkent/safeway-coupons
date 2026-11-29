@@ -12,9 +12,13 @@ from .account import Account
 from .client.auth import LoginSession
 from .client.client import SafewayClient
 from .console import log
-from .email import email_clip_results, email_error
 from .errors import ClipError, Error, TooManyClipErrors
 from .models.safeway.offers import Offer, OfferStatus, OfferType
+from .notifications import (
+    EmailDestination,
+    NotificationDestination,
+    ResultsNotification,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Sequence
@@ -54,8 +58,11 @@ class SafewayCoupons:
         return [accounts_by_name[n] for n in names]
 
     @cached_property
-    def sendmail_path(self) -> Sequence[str]:
-        return self.sendmail or ["/usr/sbin/sendmail"]
+    def notify_destination(self) -> NotificationDestination:
+        return EmailDestination(
+            sendmail_path=(self.sendmail or ["/usr/sbin/sendmail"]),
+            dry_run=not (self.send_email and not self.dry_run),
+        )
 
     def __call__(self) -> None:
         if not self.accounts:
@@ -96,9 +103,9 @@ class SafewayCoupons:
 
     def clip_for_account(self, account: Account) -> None:
         log.info("Clipping coupons for %s", account.description)
+        clipped_offers: list[Offer] = []
         try:
             swy = SafewayClient(account, headless=self.headless)
-            clipped_offers: list[Offer] = []
             clip_errors: list[ClipError] = []
             offers = swy.get_offers()
             all_unclipped_offers = [
@@ -154,18 +161,14 @@ class SafewayCoupons:
                         ) from e
 
             log.info("Clipped %d coupons", len(clipped_offers))
-            email_clip_results(
-                self.sendmail_path,
-                account,
-                clipped_offers,
-                send_email=self.send_email and not self.dry_run,
+            self.notify_destination.send(
+                ResultsNotification(account=account, offers=clipped_offers)
             )
         except Error as e:
-            email_error(
-                self.sendmail_path,
-                account,
-                error=e,
-                send_email=self.send_email and not self.dry_run,
+            self.notify_destination.send(
+                ResultsNotification(
+                    account=account, offers=clipped_offers, error=e
+                )
             )
             raise
 
