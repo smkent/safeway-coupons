@@ -39,6 +39,25 @@ updated by running:
 mise run snapup
 ```
 
+### Building a container image with `docker compose`
+
+To build the safeway-coupons container when using `docker compose`,
+replace the `image:` line in your `compose.yaml` with `build: .`:
+
+```yaml
+services:
+  safeway-coupons:
+    # image: ghcr.io/smkent/safeway-coupons:latest  # Removed
+    build: .
+# [...]
+```
+
+Then, when using `docker compose up -d`, include `--build`:
+
+```sh
+docker compose up --build -d
+```
+
 ## Documentation server
 
 Start the development server with:
