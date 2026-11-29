@@ -13,10 +13,6 @@ class AuthFactor(Model):
     factor_type: str | None = None
     profile: AuthFactorProfile = Field(default_factory=AuthFactorProfile)
 
-    @property
-    def destination(self) -> str:
-        return self.profile.email or self.factor_type or "?"
-
 
 class AuthResponse(Model):
     status: str | None = None

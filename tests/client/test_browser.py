@@ -29,29 +29,27 @@ def json_response(body: Any) -> MagicMock:
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
-        (MFA_REQUIRED, "n***@o***.example"),
+        (MFA_REQUIRED, True),
         (
             {"status": "MFA_REQUIRED", "factors": [{"factorType": "sms"}]},
-            "sms",
+            True,
         ),
-        ({"status": "MFA_REQUIRED", "factors": [{}]}, "?"),
-        ({"status": "SUCCESS"}, None),
-        (["unexpected"], None),
+        ({"status": "MFA_REQUIRED", "factors": [{}]}, True),
+        ({"status": "SUCCESS"}, False),
+        (["unexpected"], False),
     ],
 )
-def test_verification_required(
-    body: dict[str, Any], expected: str | None
-) -> None:
+def test_check_mfa_required(body: dict[str, Any], *, expected: bool) -> None:
     assert (
-        SafewayBrowserSession.verification_required(json_response(body))
+        SafewayBrowserSession.check_mfa_required(json_response(body))
         == expected
     )
 
 
-def test_verification_required_unreadable_response() -> None:
+def test_check_mfa_required_unreadable_response() -> None:
     response = MagicMock()
     response.json.side_effect = ValueError("page reloaded")
-    assert SafewayBrowserSession.verification_required(response) is None
+    assert not SafewayBrowserSession.check_mfa_required(response)
 
 
 @pytest.mark.parametrize(
