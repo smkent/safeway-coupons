@@ -31,7 +31,7 @@ LEGACY_ACCOUNTS = {
         brand=Brand.Safeway,
         name="ness@onett.example",
         username="ness@onett.example",
-        password=Password.encode("pk_fire"),
+        password=Password.encode("pk_fire!"),
         notify=NotifyConfig(email=EmailConfig(mail_from="ness@onett.example")),
     ),
     "paula@twoson.example": Account(
@@ -109,7 +109,7 @@ def test_accounts_list(
             "ness@onett.example": Account(
                 name="ness@onett.example",
                 username="ness@onett.example",
-                password=Password.encode("pk_fire"),
+                password=Password.encode("pk_fire!"),
                 notify=None,
             ),
             "paula@twoson.example": Account(
@@ -147,7 +147,7 @@ def test_accounts_list_env_account(
     accounts_command: str,
 ) -> None:
     monkeypatch.setenv("SAFEWAY_ACCOUNT_USERNAME", "paula@twoson.example")
-    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire")
+    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire!")
     main_runner(accounts_command, "list", match=1)
     assert (
         "Account configured with environment variables"
@@ -197,11 +197,11 @@ def test_accounts_add_invalid_name(
 @pytest.mark.parametrize("name", ["ness", "Ness"])
 def test_accounts_add_new_file(
     output_test: OutputTest,
-    monkeypatch: pytest.MonkeyPatch,
+    mock_getpass: MagicMock,
     accounts_command: str,
     name: str,
 ) -> None:
-    monkeypatch.setattr("getpass.getpass", lambda *_, **__: "pk_fire")
+    mock_getpass.side_effect = ["pk_fire!"] * 2
     output_test.expected = ExpectedOutput(
         stdout="Sign in password: Confirm password: ",
         logs=['Account "ness" saved.'],
@@ -227,7 +227,7 @@ def test_accounts_add_new_file(
             brand=Brand.Safeway,
             name="ness",
             username="ness@onett.example",
-            password=Password.encode("pk_fire"),
+            password=Password.encode("pk_fire!"),
         )
     }
 
@@ -237,11 +237,11 @@ def test_accounts_add_new_file(
 )
 def test_accounts_add_brand(
     output_test: OutputTest,
-    monkeypatch: pytest.MonkeyPatch,
+    mock_getpass: MagicMock,
     accounts_command: str,
     brand: str,
 ) -> None:
-    monkeypatch.setattr("getpass.getpass", lambda *_, **__: "pk_fire")
+    mock_getpass.side_effect = ["pk_fire!"] * 2
     output_test.expected = ExpectedOutput(
         stdout="Sign in password: Confirm password: ",
         logs=['Account "ness" saved.'],
@@ -261,7 +261,7 @@ def test_accounts_add_brand(
         "ness": Account(
             name="ness",
             username="ness@onett.example",
-            password=Password.encode("pk_fire"),
+            password=Password.encode("pk_fire!"),
             brand=Brand.JewelOsco,
         )
     }
@@ -283,10 +283,11 @@ def test_accounts_add_unknown_brand(
 
 def test_accounts_add_prompt_unknown_brand(
     output_test: OutputTest,
+    mock_getpass: MagicMock,
     monkeypatch: pytest.MonkeyPatch,
     accounts_command: str,
 ) -> None:
-    monkeypatch.setattr("getpass.getpass", lambda *_, **__: "pk_fire")
+    mock_getpass.side_effect = ["pk_fire!"] * 2
     monkeypatch.setattr(
         "sys.stdin",
         io.StringIO("machpizza\nAlbertsons\nness\nness@onett.example\n"),
@@ -480,7 +481,7 @@ def test_accounts_help_with_env_account(
     command: str,
 ) -> None:
     monkeypatch.setenv("SAFEWAY_ACCOUNT_USERNAME", "paula@twoson.example")
-    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire")
+    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire!")
     main_runner(accounts_command, command, "--help")
 
 
@@ -493,7 +494,7 @@ def test_accounts_set_password(
     command: str,
 ) -> None:
     value = "pk_thunder"
-    mock_getpass.side_effect = [value, value]
+    mock_getpass.side_effect = [value] * 2
     output_test.expected = ExpectedOutput(
         stdout="Sign in password: Confirm password: ",
         logs=['Account "ness" password set.'],
@@ -507,21 +508,27 @@ def test_accounts_set_password(
 
 
 @pytest.mark.usefixtures("accounts_toml")
+@pytest.mark.parametrize("command", ["set-password", "password"])
 def test_accounts_set_password_mismatch(
-    output_test: OutputTest, mock_getpass: MagicMock, accounts_command: str
+    output_test: OutputTest,
+    mock_getpass: MagicMock,
+    accounts_command: str,
+    command: str,
 ) -> None:
     mock_getpass.side_effect = ["pk_thunder", "pk__thunder"]
     output_test.expected = ExpectedOutput(
-        stdout="Sign in password: Confirm password: ",
+        stdout="Sign in password: Confirm password: Sign in password: ",
         logs=["Passwords do not match"],
     )
-    output_test(accounts_command, "set-password", "ness", match=1)
-    assert get_saved_password("ness") == "pk_fire"
+    with pytest.raises(StopIteration):
+        output_test(accounts_command, command, "ness", match=1)
+    assert get_saved_password("ness") == "pk_fire!"
 
 
 @pytest.mark.usefixtures("accounts_toml")
+@pytest.mark.parametrize("command", ["set-password", "password"])
 def test_accounts_set_password_empty(
-    output_test: OutputTest, accounts_command: str
+    output_test: OutputTest, accounts_command: str, command: str
 ) -> None:
     output_test.expected = ExpectedOutput(
         stdout="Sign in password: ",
@@ -533,8 +540,8 @@ def test_accounts_set_password_empty(
             ),
         ],
     )
-    output_test(accounts_command, "set-password", "ness", match=1)
-    assert get_saved_password("ness") == "pk_fire"
+    output_test(accounts_command, command, "ness", match=1)
+    assert get_saved_password("ness") == "pk_fire!"
 
 
 @pytest.mark.parametrize("command", ["set-password", "clear-password"])
@@ -762,7 +769,7 @@ def test_accounts_import_env_account(
     accounts_ini: Path,
 ) -> None:
     monkeypatch.setenv("SAFEWAY_ACCOUNT_USERNAME", "ness@onett.example")
-    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire")
+    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire!")
     main_runner(accounts_command, "import", str(accounts_ini), match=1)
     assert (
         "Account configured with environment variables"

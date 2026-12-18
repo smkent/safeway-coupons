@@ -96,13 +96,17 @@ AccountName = Annotated[
 
 
 def prompt_password() -> str:
-    password = Prompt.ask("Sign in password", password=True)
-    if password:
-        password_confirm = Prompt.ask("Confirm password", password=True)
-        if password != password_confirm:
-            log.error("Passwords do not match")
-            raise Exit(1)
-    return password
+    while True:
+        password = Prompt.ask("Sign in password", password=True)
+        if password:
+            if len(password) < 8:
+                log.error("Passwords should be at least 8 characters")
+                continue
+            password_confirm = Prompt.ask("Confirm password", password=True)
+            if password != password_confirm:
+                log.error("Passwords do not match")
+                continue
+        return password
 
 
 def prompt_brand() -> Brand:

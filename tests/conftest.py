@@ -112,7 +112,7 @@ def accounts_toml() -> Path:
             [
                 "[accounts.ness]",
                 'username = "ness@onett.example"',
-                f'password = "{Password.encode("pk_fire")}"',
+                f'password = "{Password.encode("pk_fire!")}"',
                 "",
                 "[accounts.paula]",
                 'username = "Paula@twoson.example"',
@@ -136,7 +136,7 @@ def accounts_ini(tmp_path: Path) -> Path:
                 "email_sender = ness@onett.example",
                 "",
                 "[ness@onett.example]",
-                "password = pk_fire",
+                "password = pk_fire!",
                 "",
                 "[Paula@twoson.example]",
                 "password = pk_freeze",

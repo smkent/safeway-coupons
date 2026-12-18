@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from patchright.sync_api import TimeoutError as PlaywrightTimeoutError
+from patchright.sync_api import expect
 from rich.prompt import IntPrompt, Prompt
 from rich.text import Text
 
@@ -24,6 +25,7 @@ from safeway_coupons.errors import (
     BrowserSessionError,
     MultiFactorAuthenticationRequired,
     NotSignedIn,
+    PasswordAuthenticationFailure,
 )
 from safeway_coupons.models.safeway.auth import AuthErrorResponse, AuthResponse
 
@@ -296,15 +298,34 @@ class SafewayBrowserSession(BrowserSession):
 
     def submit_password(self, modal: Locator, password: str) -> None:
         modal.get_by_role("textbox", name="Password").fill(password)
+        if len(password) < 8:
+            log.warning(
+                "%s account password is shorter than 8 characters."
+                " Sign in will likely fail.",
+                self.account.description,
+            )
         with self.page.expect_response(
             lambda r: urllib.parse.urlsplit(r.url).path.endswith(
                 "/csms/authn/factors/password/verify"
             )
         ) as verify:
-            modal.get_by_role(
+            button = modal.get_by_role(
                 "button", name=re.compile(r"^sign in$", re.IGNORECASE)
-            ).click(no_wait_after=True)
-        log.info("Clicked Sign in")
+            )
+            with suppress(PlaywrightTimeoutError, AssertionError):
+                expect(button).to_be_enabled(timeout=5_000)
+            if not button.is_enabled():
+                raise RuntimeError("The sign in button is disabled")
+            button.click()
+            log.info("Clicked Sign in")
+
+        if not verify.value.ok:
+            log.error(
+                "Password sign in failed (%s)",
+                self.error_message(verify.value),
+            )
+            raise PasswordAuthenticationFailure(self.account)
+
         if not self.check_mfa_required(verify.value):
             return
         log.info(

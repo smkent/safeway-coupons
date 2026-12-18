@@ -34,6 +34,15 @@ class AuthenticationFailure(Error):  # noqa: N818
 
 
 @dataclass
+class PasswordAuthenticationFailure(AuthenticationFailure):
+    def __str__(self) -> str:
+        return (
+            f"Password sign in for {self.account.description} failed."
+            " Please ensure the configured password is correct."
+        )
+
+
+@dataclass
 class MultiFactorAuthenticationRequired(AuthenticationFailure):
     def __str__(self) -> str:
         return (
