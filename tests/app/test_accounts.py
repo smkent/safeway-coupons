@@ -81,7 +81,7 @@ def test_accounts_toml(
             id="toml",
         ),
         pytest.param(
-            "[ness@onett.example]\npassword = pk_fire\n",
+            "[ness@onett.example]\npassword = pk_fire!\n",
             "ness@onett.example",
             id="ini",
         ),
@@ -124,11 +124,11 @@ def test_legacy_username_with_plus(
     (legacy_dir / "state.json").write_text("{}")
     if source == "env":
         monkeypatch.setenv("SAFEWAY_ACCOUNT_USERNAME", username)
-        monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire")
+        monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire!")
         main_runner()
     else:
         accounts_config = tmp_path / "accounts-config"
-        accounts_config.write_text(f"[{username}]\npassword = pk_fire\n")
+        accounts_config.write_text(f"[{username}]\npassword = pk_fire!\n")
         main_runner("-c", str(accounts_config))
     mock_clip.assert_called_once()
     assert (legacy_dir / "state.json").is_file()
