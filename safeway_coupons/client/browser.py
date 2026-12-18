@@ -10,7 +10,7 @@ import urllib
 import urllib.parse
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
@@ -104,25 +104,25 @@ class SafewayBrowserSession(BrowserSession):
             tf.replace(state_file)
         log.debug("Wrote state file: %s", state_file)
 
-    @cached_property
-    def page(self) -> Page:  # noqa: C901
-        page = super().page
+    def _page_dismiss_modal(
+        self, modal: Locator, name: str, pattern: re.Pattern
+    ) -> None:
+        log.info("Dismissing %s", name)
+        self._click_to_reload(modal.get_by_role("button", name=pattern))
 
-        def log_navigation(frame: Frame) -> None:
-            if frame == self.page.main_frame:
-                log.debug("Navigated: %s", frame.url)
+    def _page_log_navigation(self, frame: Frame) -> None:
+        if frame == self.page.main_frame:
+            log.debug("Navigated: %s", frame.url)
 
-        page.on("framenavigated", log_navigation)
+    def _page_handle_response(self, response: Response) -> None:
+        if response.request.resource_type not in {"xhr", "fetch"}:
+            return
+        url = urllib.parse.urlsplit(response.url)
 
-        def log_api_response(response: Response) -> None:
-            if response.request.resource_type not in {"xhr", "fetch"}:
-                return
-            url = urllib.parse.urlsplit(response.url)
-            if not (
-                url.netloc == self.account.brand.host
-                or re.search(r"albertsons|okta|ciam", url.netloc)
-            ):
-                return
+        # Log API responses
+        if url.netloc == self.account.brand.host or re.search(
+            r"albertsons|okta|ciam", url.netloc
+        ):
             log.debug(
                 "Response: %d %s %s%s",
                 response.status,
@@ -131,50 +131,40 @@ class SafewayBrowserSession(BrowserSession):
                 url.path,
             )
 
-        def check_session_response(response: Response) -> None:
-            path = urllib.parse.urlsplit(response.url).path
-            if not (model := SessionResponse.model_from_path(path)):
-                return
-            try:
+        # Check session responses
+        if model := SessionResponse.model_from_path(url.path):
+            with suppress(PlaywrightError, ValueError):
                 if not response.ok or not (
                     model.model_validate(response.json()).signed_in
                 ):
-                    log.debug("Signed out state found in response: %s", path)
-                    return
-            except (PlaywrightError, ValueError):
-                return
-            log.debug("Signed in user found in response: %s", path)
-            self.signed_in = True
+                    log.debug(
+                        "Signed out state found in response: %s", url.path
+                    )
+                else:
+                    log.debug("Signed in user found in response: %s", url.path)
+                    self.signed_in = True
 
-        page.on("response", log_api_response)
-        page.on("response", check_session_response)
-
-        def dismiss_cookie_banner(banner: Locator) -> None:
-            log.info("Dismissing cookie banner")
-            self._click_to_reload(
-                banner.get_by_role(
-                    "button", name=re.compile("necessary only", re.IGNORECASE)
-                )
-            )
-
+    @cached_property
+    def page(self) -> Page:
+        page = super().page
+        page.on("framenavigated", self._page_log_navigation)
+        page.on("response", self._page_handle_response)
         page.add_locator_handler(
             page.get_by_role("region", name="Cookie banner"),
-            dismiss_cookie_banner,
+            partial(
+                self._page_dismiss_modal,
+                name="cookie banner",
+                pattern=re.compile(r"necessary only", re.IGNORECASE),
+            ),
         )
-
-        def dismiss_info_modal(modal: Locator) -> None:
-            log.info("Dismissing personal info confirmation modal")
-            self._click_to_reload(
-                modal.get_by_role(
-                    "button", name=re.compile(r"^close$", re.IGNORECASE)
-                )
-            )
-
         page.add_locator_handler(
             page.get_by_role("dialog", name="Verify 180 Days Modal"),
-            dismiss_info_modal,
+            partial(
+                self._page_dismiss_modal,
+                name="personal info confirmation modal",
+                pattern=re.compile(r"^close$", re.IGNORECASE),
+            ),
         )
-
         return page
 
     @property
