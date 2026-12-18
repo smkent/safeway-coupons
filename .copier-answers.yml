@@ -6,7 +6,7 @@ copyright_license: GPL-3.0-or-later
 copyright_year: '2012'
 dependency_cooldown: P1W
 enable_container: true
-enable_coverage: normal
+enable_coverage: informational
 enable_docs: true
 enable_features:
 - syrupy
