@@ -9,11 +9,12 @@ import time
 import urllib
 import urllib.parse
 from contextlib import ExitStack, contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
+from patchright.sync_api import Error as PlaywrightError
 from patchright.sync_api import TimeoutError as PlaywrightTimeoutError
 from patchright.sync_api import expect
 from rich.prompt import IntPrompt, Prompt
@@ -27,7 +28,11 @@ from safeway_coupons.errors import (
     NotSignedIn,
     PasswordAuthenticationFailure,
 )
-from safeway_coupons.models.safeway.auth import AuthErrorResponse, AuthResponse
+from safeway_coupons.models.safeway.auth import (
+    AuthErrorResponse,
+    AuthResponse,
+    SessionResponse,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
@@ -44,6 +49,8 @@ class SafewayBrowserSession(BrowserSession):
     STATE_FILE_BASE: ClassVar[dict[str, Any]] = {"_version": 1}
     # Non-blank greeting not starting with "Sign in", ignoring leading symbols
     SIGNED_IN_GREETING = re.compile(r"^(?!\W*sign in\b)\s*\S", re.IGNORECASE)
+
+    _signed_in: bool | None = field(default=None, kw_only=True, init=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -98,7 +105,7 @@ class SafewayBrowserSession(BrowserSession):
         log.debug("Wrote state file: %s", state_file)
 
     @cached_property
-    def page(self) -> Page:
+    def page(self) -> Page:  # noqa: C901
         page = super().page
 
         def log_navigation(frame: Frame) -> None:
@@ -124,7 +131,23 @@ class SafewayBrowserSession(BrowserSession):
                 url.path,
             )
 
+        def check_session_response(response: Response) -> None:
+            path = urllib.parse.urlsplit(response.url).path
+            if not (model := SessionResponse.model_from_path(path)):
+                return
+            try:
+                if not response.ok or not (
+                    model.model_validate(response.json()).signed_in
+                ):
+                    log.debug("Signed out state found in response: %s", path)
+                    return
+            except (PlaywrightError, ValueError):
+                return
+            log.debug("Signed in user found in response: %s", path)
+            self.signed_in = True
+
         page.on("response", log_api_response)
+        page.on("response", check_session_response)
 
         def dismiss_cookie_banner(banner: Locator) -> None:
             log.info("Dismissing cookie banner")
@@ -154,6 +177,26 @@ class SafewayBrowserSession(BrowserSession):
 
         return page
 
+    @property
+    def signed_in(self) -> bool | None:
+        if (
+            self._signed_in is None
+            and "SWY_SHARED_SESSION" not in self.cookies
+        ):
+            log.debug("No existing session cookie found")
+            self._signed_in = False
+        return self._signed_in
+
+    @signed_in.setter
+    def signed_in(self, value: bool | None) -> None:
+        if value is True and "SWY_SHARED_SESSION" not in self.cookies:
+            log.warning(
+                "SWY_SHARED_SESSION cookie is missing,"
+                " ignoring detected signed in session"
+            )
+            return
+        self._signed_in = value
+
     def _click_to_reload(self, button: Locator) -> None:
         with (
             ExitStack() as stack,
@@ -170,17 +213,21 @@ class SafewayBrowserSession(BrowserSession):
             "button", name=re.compile(r"^account menu$", re.IGNORECASE)
         )
 
-    def is_signed_in(self, *, check: bool = False) -> bool:
+    def check_signed_in(self, *, wait: bool = False) -> bool:
         greeting = self._account_button.locator(".user-greeting")
         greeting.wait_for()
         self.page.wait_for_load_state("load")
-        if check and "SWY_SHARED_SESSION" not in self.cookies:
-            log.debug("No existing session cookie found")
-            return False
-        signed_in = greeting.filter(has_text=self.SIGNED_IN_GREETING)
-        with suppress(PlaywrightTimeoutError):
-            signed_in.wait_for(timeout=self.DEFAULT_TIMEOUT)
-        return bool(signed_in.count())
+        if wait:
+            greeting_text = greeting.filter(has_text=self.SIGNED_IN_GREETING)
+            deadline = time.monotonic() + self.DEFAULT_TIMEOUT / 1000
+            while time.monotonic() < deadline:
+                if self.signed_in is True:
+                    break
+                with suppress(PlaywrightTimeoutError):
+                    greeting_text.wait_for(timeout=1000)
+                    self.signed_in = True
+                    break
+        return self.signed_in or False
 
     def open_sign_in_modal(self) -> Locator | None:
         if not (panel := self.open_sign_in_panel()):
@@ -241,7 +288,7 @@ class SafewayBrowserSession(BrowserSession):
         self.page.context.add_cookies([{**cookie}])
 
     def sign_in(self, *, check: bool = False) -> None:
-        if self.is_signed_in(check=True):
+        if self.check_signed_in(wait=False):
             log.info("Already signed in")
             return
         if check:
@@ -266,7 +313,7 @@ class SafewayBrowserSession(BrowserSession):
             password_button.click()
             log.info("Clicked Sign in with password")
             self.submit_password(modal, password)
-        if not self.is_signed_in():
+        if not self.check_signed_in(wait=True):
             raise RuntimeError("Sign in did not complete")
         log.info("Signed in")
 
@@ -337,7 +384,7 @@ class SafewayBrowserSession(BrowserSession):
                 "Complete multi-factor authentication in the browser window,"
                 " then press Enter here to continue: "
             )
-            if not self.is_signed_in():
+            if not self.check_signed_in(wait=True):
                 raise RuntimeError(
                     "Multi-factor authentication was not completed"
                 )
