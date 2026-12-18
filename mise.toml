@@ -14,8 +14,8 @@ postinstall = [
 ]
 
 [tools]
-betterleaks = "latest"
-jactionlint = "latest"
+betterleaks = "1"
+jactionlint = "2"
 "pipx:copier" = "latest"
 prek = "latest"
 taplo = "latest"
