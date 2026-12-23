@@ -33,12 +33,12 @@ if TYPE_CHECKING:
 
 @dataclass
 class BrowserSession(ExitStack, DirsMixin, ABC):
-    DEFAULT_TIMEOUT = 60 * 1000
     MAX_PENDING_REQUESTS_LOGGED = 20
 
     channel: str = field(default="chrome", kw_only=True)
     headless: bool = field(default=True, kw_only=True)
     screen: str | None = field(default="1920x1080", kw_only=True)
+    timeout_ms: float = field(default=60 * 1_000, kw_only=True)
 
     def __post_init__(self) -> None:
         super().__init__()
@@ -46,6 +46,14 @@ class BrowserSession(ExitStack, DirsMixin, ABC):
     @property
     @abstractmethod
     def state_subdir(self) -> Path: ...
+
+    @property
+    def short_timeout_ms(self) -> float:
+        return max(self.timeout_ms / 10, 500)
+
+    @property
+    def micro_timeout_ms(self) -> float:
+        return max(self.timeout_ms / 60, 250)
 
     @cached_property
     def user_agent(self) -> str:
@@ -103,7 +111,7 @@ class BrowserSession(ExitStack, DirsMixin, ABC):
             )
         )
         # Allow for slow hardware in all actions, waits and navigations
-        context.set_default_timeout(self.DEFAULT_TIMEOUT)
+        context.set_default_timeout(self.timeout_ms)
         return context
 
     @cached_property

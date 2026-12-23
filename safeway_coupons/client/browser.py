@@ -190,7 +190,9 @@ class SafewayBrowserSession(BrowserSession):
     def _click_to_reload(self, button: Locator) -> None:
         with (
             ExitStack() as stack,
-            self.page.expect_navigation(wait_until="commit", timeout=10000),
+            self.page.expect_navigation(
+                wait_until="commit", timeout=self.short_timeout_ms
+            ),
         ):
             button.click(no_wait_after=True)
             # Preserve click failures but prevent navigation timeouts from
@@ -209,12 +211,12 @@ class SafewayBrowserSession(BrowserSession):
         self.page.wait_for_load_state("load")
         if wait:
             greeting_text = greeting.filter(has_text=self.SIGNED_IN_GREETING)
-            deadline = time.monotonic() + self.DEFAULT_TIMEOUT / 1000
+            deadline = time.monotonic() + self.timeout_ms / 1000
             while time.monotonic() < deadline:
                 if self.signed_in is True:
                     break
                 with suppress(PlaywrightTimeoutError):
-                    greeting_text.wait_for(timeout=1000)
+                    greeting_text.wait_for(timeout=self.micro_timeout_ms)
                     self.signed_in = True
                     break
         return self.signed_in or False
@@ -230,21 +232,24 @@ class SafewayBrowserSession(BrowserSession):
         log.info("Sign in modal open")
         return modal
 
-    def open_sign_in_panel(self, timeout: float = 120) -> Locator | None:
+    def open_sign_in_panel(self) -> Locator | None:
         panel = self.page.get_by_role(
             "dialog", name=re.compile("account menu", re.IGNORECASE)
         )
         signed_in_menu = self.page.locator(".myaccount-flyout-wrapper")
         # Both menus are in the page, but only the open one is visible
         open_menu = panel.or_(signed_in_menu).filter(visible=True)
-        deadline = time.monotonic() + timeout
+        timeout_ms = self.timeout_ms * 2
+        deadline = time.monotonic() + timeout_ms / 1000
         for attempt in itertools.count(1):
             # Clicking again while a menu is open would be blocked by it
             if not open_menu.count():
                 self._account_button.click()
             try:
                 open_menu.first.wait_for(
-                    timeout=min(10000 * attempt, (timeout * 1000) / 4)
+                    timeout=min(
+                        self.short_timeout_ms * attempt, timeout_ms / 4
+                    )
                 )
             except PlaywrightTimeoutError:
                 if time.monotonic() >= deadline:
@@ -350,7 +355,7 @@ class SafewayBrowserSession(BrowserSession):
                 "button", name=re.compile(r"^sign in$", re.IGNORECASE)
             )
             with suppress(PlaywrightTimeoutError, AssertionError):
-                expect(button).to_be_enabled(timeout=5_000)
+                expect(button).to_be_enabled(timeout=self.micro_timeout_ms)
             if not button.is_enabled():
                 raise RuntimeError("The sign in button is disabled")
             button.click()
