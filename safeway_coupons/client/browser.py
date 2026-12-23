@@ -135,13 +135,26 @@ class SafewayBrowserSession(BrowserSession):
         if model := SessionResponse.model_from_path(url.path):
             with suppress(PlaywrightError, ValueError):
                 if not response.ok or not (
-                    model.model_validate(response.json()).signed_in
+                    (
+                        session_data := model.model_validate(response.json())
+                    ).signed_in
                 ):
                     log.debug(
                         "Signed out state found in response: %s", url.path
                     )
                 else:
                     log.debug("Signed in user found in response: %s", url.path)
+                    if (
+                        (sign_in_email := session_data.sign_in_email)
+                        and sign_in_email.strip().lower()
+                        != self.account.username.strip().lower()
+                    ):
+                        log.warning(
+                            "Signed in user email %s"
+                            " differs from configured username %s",
+                            sign_in_email,
+                            self.account.username,
+                        )
                     self.signed_in = True
 
     @cached_property

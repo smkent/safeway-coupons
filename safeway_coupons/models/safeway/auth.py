@@ -1,22 +1,23 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from .offers import Model
+from .base import SafewayModel
 
 
-class AuthFactorProfile(Model):
+class AuthFactorProfile(SafewayModel):
     email: str | None = None
 
 
-class AuthFactor(Model):
+class AuthFactor(SafewayModel):
     factor_type: str | None = None
     profile: AuthFactorProfile = Field(default_factory=AuthFactorProfile)
 
 
-class AuthResponse(Model):
+class AuthResponse(SafewayModel):
     status: str | None = None
     factors: list[AuthFactor] = Field(default_factory=list)
 
@@ -25,16 +26,16 @@ class AuthResponse(Model):
         return self.status == "MFA_REQUIRED"
 
 
-class AuthError(Model):
+class AuthError(SafewayModel):
     error_code: str | None = None
     message: str | None = None
 
 
-class AuthErrorResponse(Model):
+class AuthErrorResponse(SafewayModel):
     errors: list[AuthError] = Field(default_factory=list)
 
 
-class SessionResponse(Model, ABC):
+class SessionResponse(SafewayModel, ABC):
     @classmethod
     def model_from_path(cls, path: str) -> type[SessionResponse] | None:
         if path.endswith("/sessions/me/lifecycle/refresh"):
@@ -47,18 +48,39 @@ class SessionResponse(Model, ABC):
     @abstractmethod
     def signed_in(self) -> bool: ...
 
+    @property
+    @abstractmethod
+    def sign_in_email(self) -> str | None: ...
+
 
 class SessionRefreshResponse(SessionResponse):
     status: str | None = None
+    login: str | None = None
 
     @property
     def signed_in(self) -> bool:
         return self.status == "ACTIVE"
 
+    @property
+    def sign_in_email(self) -> str | None:
+        return self.login
+
 
 class UserInfoResponse(SessionResponse):
     user_type: str | None = None
+    email: str | None = None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _email(cls, value: Any) -> str | None:
+        if isinstance(value, str) and " " in value:
+            value = value.replace(" ", "+")
+        return value
 
     @property
     def signed_in(self) -> bool:
         return self.user_type == "R"
+
+    @property
+    def sign_in_email(self) -> str | None:
+        return self.email
