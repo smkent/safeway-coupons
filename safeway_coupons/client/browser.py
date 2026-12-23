@@ -209,8 +209,8 @@ class SafewayBrowserSession(BrowserSession):
         greeting = self._account_button.locator(".user-greeting")
         greeting.wait_for()
         self.page.wait_for_load_state("load")
+        greeting_text = greeting.filter(has_text=self.SIGNED_IN_GREETING)
         if wait:
-            greeting_text = greeting.filter(has_text=self.SIGNED_IN_GREETING)
             deadline = time.monotonic() + self.timeout_ms / 1000
             while time.monotonic() < deadline:
                 if self.signed_in is True:
@@ -219,6 +219,9 @@ class SafewayBrowserSession(BrowserSession):
                     greeting_text.wait_for(timeout=self.micro_timeout_ms)
                     self.signed_in = True
                     break
+        if self.signed_in is None and greeting_text.count():
+            log.debug("Account button shows a signed in user")
+            self.signed_in = True
         return self.signed_in or False
 
     def open_sign_in_modal(self) -> Locator | None:
