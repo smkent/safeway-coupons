@@ -105,6 +105,46 @@ def test_signed_in(
     serve_home_page(mock_site, greeting=greeting, responses=responses)
     main_runner("-a", "ness", "--login-only", "--verbose")
     assert caplog_helper.records("Already signed in")
+    assert not caplog_helper.match_records("differs from configured username")
+
+
+@pytest.mark.usefixtures("accounts_toml")
+@pytest.mark.parametrize(
+    "responses",
+    [
+        pytest.param(
+            {
+                USERINFO_URL: (
+                    200,
+                    {"userType": "R", "email": "paula@twoson.example"},
+                )
+            },
+            id="userinfo",
+        ),
+        pytest.param(
+            {
+                REFRESH_URL: (
+                    200,
+                    {"status": "ACTIVE", "login": "paula@twoson.example"},
+                )
+            },
+            id="refresh",
+        ),
+    ],
+)
+def test_signed_in_username_mismatch(
+    main_runner: MainRunner,
+    caplog_helper: CapLogHelper,
+    mock_site: MockSite,
+    responses: dict[str, tuple[int, Any]],
+) -> None:
+    serve_home_page(mock_site, responses=responses)
+    main_runner("-a", "ness", "--login-only", "--verbose")
+    assert caplog_helper.records("Already signed in")
+    assert caplog_helper.records(
+        "Signed in user email paula@twoson.example"
+        " differs from configured username ness@onett.example"
+    )
 
 
 @pytest.mark.usefixtures("accounts_toml")

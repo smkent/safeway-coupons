@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from .base import SafewayModel
 
@@ -47,18 +48,39 @@ class SessionResponse(SafewayModel, ABC):
     @abstractmethod
     def signed_in(self) -> bool: ...
 
+    @property
+    @abstractmethod
+    def sign_in_email(self) -> str | None: ...
+
 
 class SessionRefreshResponse(SessionResponse):
     status: str | None = None
+    login: str | None = None
 
     @property
     def signed_in(self) -> bool:
         return self.status == "ACTIVE"
 
+    @property
+    def sign_in_email(self) -> str | None:
+        return self.login
+
 
 class UserInfoResponse(SessionResponse):
     user_type: str | None = None
+    email: str | None = None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _email(cls, value: Any) -> str | None:
+        if isinstance(value, str) and " " in value:
+            value = value.replace(" ", "+")
+        return value
 
     @property
     def signed_in(self) -> bool:
         return self.user_type == "R"
+
+    @property
+    def sign_in_email(self) -> str | None:
+        return self.email
