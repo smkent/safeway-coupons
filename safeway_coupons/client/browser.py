@@ -209,16 +209,16 @@ class SafewayBrowserSession(BrowserSession):
         greeting = self._account_button.locator(".user-greeting")
         greeting.wait_for()
         self.page.wait_for_load_state("load")
-        if wait:
-            greeting_text = greeting.filter(has_text=self.SIGNED_IN_GREETING)
-            deadline = time.monotonic() + self.timeout_ms / 1000
-            while time.monotonic() < deadline:
-                if self.signed_in is True:
-                    break
-                with suppress(PlaywrightTimeoutError):
-                    greeting_text.wait_for(timeout=self.micro_timeout_ms)
-                    self.signed_in = True
-                    break
+        greeting_text = greeting.filter(has_text=self.SIGNED_IN_GREETING)
+        timeout = (self.timeout_ms if wait else self.micro_timeout_ms) / 1000
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.signed_in is True:
+                break
+            with suppress(PlaywrightTimeoutError):
+                greeting_text.wait_for(timeout=self.micro_timeout_ms)
+                self.signed_in = True
+                break
         return self.signed_in or False
 
     def open_sign_in_modal(self) -> Locator | None:
