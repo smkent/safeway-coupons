@@ -4,19 +4,19 @@ from abc import ABC, abstractmethod
 
 from pydantic import Field
 
-from .offers import Model
+from .base import SafewayModel
 
 
-class AuthFactorProfile(Model):
+class AuthFactorProfile(SafewayModel):
     email: str | None = None
 
 
-class AuthFactor(Model):
+class AuthFactor(SafewayModel):
     factor_type: str | None = None
     profile: AuthFactorProfile = Field(default_factory=AuthFactorProfile)
 
 
-class AuthResponse(Model):
+class AuthResponse(SafewayModel):
     status: str | None = None
     factors: list[AuthFactor] = Field(default_factory=list)
 
@@ -25,16 +25,16 @@ class AuthResponse(Model):
         return self.status == "MFA_REQUIRED"
 
 
-class AuthError(Model):
+class AuthError(SafewayModel):
     error_code: str | None = None
     message: str | None = None
 
 
-class AuthErrorResponse(Model):
+class AuthErrorResponse(SafewayModel):
     errors: list[AuthError] = Field(default_factory=list)
 
 
-class SessionResponse(Model, ABC):
+class SessionResponse(SafewayModel, ABC):
     @classmethod
     def model_from_path(cls, path: str) -> type[SessionResponse] | None:
         if path.endswith("/sessions/me/lifecycle/refresh"):

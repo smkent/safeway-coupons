@@ -4,20 +4,9 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Annotated
 
-from pydantic import (
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    Field,
-    PlainSerializer,
-)
-from pydantic.alias_generators import to_camel
+from pydantic import BeforeValidator, Field, PlainSerializer
 
-
-class Model(BaseModel):
-    model_config = ConfigDict(
-        alias_generator=to_camel, populate_by_name=True, extra="ignore"
-    )
+from .base import SafewayModel
 
 
 def datetime_encode(dt: datetime) -> str:
@@ -39,13 +28,13 @@ MillisDateTime = Annotated[
 ]
 
 
-class ClipRequestItem(Model):
+class ClipRequestItem(SafewayModel):
     clip_type: str
     item_id: str
     item_type: OfferType
 
 
-class ClipRequest(Model):
+class ClipRequest(SafewayModel):
     items: list[ClipRequestItem]
 
     @classmethod
@@ -62,7 +51,7 @@ class ClipRequest(Model):
         )
 
 
-class ClipResponseItem(Model):
+class ClipResponseItem(SafewayModel):
     clip_type: str
     item_id: str
     item_type: OfferType
@@ -71,7 +60,7 @@ class ClipResponseItem(Model):
     checked: bool
 
 
-class ClipResponse(Model):
+class ClipResponse(SafewayModel):
     items: list[ClipResponseItem]
 
     @property
@@ -79,7 +68,7 @@ class ClipResponse(Model):
         return bool(self.items) and all(i.status == 1 for i in self.items)
 
 
-class OfferMap(Model):
+class OfferMap(SafewayModel):
     offers: dict[str, Offer] = Field(alias="companionGalleryOffer")
 
 
@@ -99,7 +88,7 @@ class OfferType(Enum):
     PersonalizedDeal = "PD"
 
 
-class Offer(Model):
+class Offer(SafewayModel):
     offer_id: str
     status: OfferStatus
     name: str
