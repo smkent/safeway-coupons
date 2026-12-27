@@ -52,7 +52,7 @@ dev = [
   "pytest-cov>=7",
   "pytest-sugar>=1",
   "pytest-xdist>=3",
-  "pytest>=9,<9.2",
+  "pytest>=9,<9.3",
   "responses",
   "ruff>=0.17",
   "syrupy>=7",
