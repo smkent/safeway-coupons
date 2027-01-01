@@ -14,7 +14,7 @@ postinstall = [
 ]
 
 [tools]
-betterleaks = "1"
+betterleaks = "v2.0.3"
 jactionlint = "2"
 "pipx:copier" = "latest"
 prek = "latest"
